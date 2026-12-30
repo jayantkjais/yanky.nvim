@@ -44,18 +44,23 @@ local function get_region()
   }
 end
 
+local clear_put
+
 function highlight.highlight_put(state)
   if not highlight.config.on_put then
     return
   end
 
   highlight.timer:stop()
-  vim.api.nvim_buf_clear_namespace(0, highlight.hl_put, 0, -1)
+  if clear_put then
+    clear_put()
+  end
 
+  local buf = vim.api.nvim_get_current_buf()
   local region = get_region()
 
   vim.hl.range(
-    0,
+    buf,
     highlight.hl_put,
     "YankyPut",
     { region.start_row, region.start_col },
@@ -63,13 +68,19 @@ function highlight.highlight_put(state)
     { regtype = vim.fn.getregtype(state.register), inclusive = true }
   )
 
-  highlight.timer:start(
-    highlight.config.timer,
-    0,
-    vim.schedule_wrap(function()
-      vim.api.nvim_buf_clear_namespace(0, highlight.hl_put, 0, -1)
-    end)
-  )
+  local function clear()
+    -- A previous timer may already be scheduled when another put starts.
+    if clear_put ~= clear then
+      return
+    end
+    clear_put = nil
+    if vim.api.nvim_buf_is_loaded(buf) then
+      vim.api.nvim_buf_clear_namespace(buf, highlight.hl_put, 0, -1)
+    end
+  end
+
+  clear_put = clear
+  highlight.timer:start(highlight.config.timer, 0, vim.schedule_wrap(clear))
 end
 
 return highlight
